@@ -10,6 +10,14 @@ slprj/
 # Generated code and build output (recreate with scripts/run_sil.m)
 codegen/
 
-# Generated plots and report (recreate with scripts/run_test_matrix.m)
+# C firmware build output (recreate with cmake, see firmware/README.md)
+firmware/build*/
+
+# Python
+__pycache__/
+.pytest_cache/
+.venv/
+
+# Generated plots and report (recreate with scripts/run_test_matrix.m or python -m bench)
 results/*
 !results/.gitkeep
