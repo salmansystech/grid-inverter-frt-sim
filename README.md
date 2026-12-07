@@ -67,7 +67,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the module map, timing mode
 | `steady_state` | Start-up, 10 kW export | P and Vdc error, no oscillation |
 | `q_step` | 0 → 5 kvar at full power | Q settling time, current limit |
 | `sym_dip_50` / `_20` / `_05` | 3-phase dip, 150 ms | i_q rise ≤ 30 ms, curve tracking, Vdc ≤ 1.15 pu, P recovery ≤ 100 ms |
-| `asym_1ph_20`, `asym_2ph_50` | Unbalanced dips | Same, plus bounded negative-sequence current |
+| `asym_1ph_20`, `asym_2ph_50` | Unbalanced dips | Same; the worst-phase current limit also bounds the negative-sequence current |
 | `phase_jump_20` | +20° jump | PLL re-lock ≤ 100 ms |
 | `freq_step` | 50 → 49.5 Hz | Frequency tracking ≤ 150 ms, zero steady-state error |
 | `weak_scr3`, `weak_scr3_dip50` | SCR = 3 | Stability and FRT on a weak grid |

@@ -24,7 +24,7 @@ Every scenario follows the same timeline, so results are comparable:
 | `sym_dip_50` | 3-phase dip to 50%, 150 ms | FRT reactive current on the proportional part of the curve |
 | `sym_dip_20` | 3-phase dip to 20%, 150 ms | FRT at the current limit, chopper absorbing surplus power |
 | `sym_dip_05` | 3-phase dip to 5%, 150 ms | Near-zero voltage ride-through; PLL kept alive by amplitude normalisation |
-| `asym_1ph_20` | Phase a to 20%, 150 ms | Unbalanced fault: DSOGI rejects the negative sequence, negative-sequence current stays bounded |
+| `asym_1ph_20` | Phase a to 20%, 150 ms | Unbalanced fault: DSOGI rejects the negative sequence; negative-sequence current stays bounded (checked through the worst-phase `i_sustained_pu` limit, no separate metric yet) |
 | `asym_2ph_50` | Phases b, c to 50%, 150 ms | Second unbalanced type |
 | `phase_jump_20` | +20° phase jump | PLL dynamics |
 | `freq_step` | 50 → 49.5 Hz | PLL frequency tracking, frequency-adaptive DSOGI |
