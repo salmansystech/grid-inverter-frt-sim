@@ -13,6 +13,9 @@ root = add_project_paths();
 
 opt = struct('plots', true, 'only', {{}}, 'ctrl_fcn', @ctrl_step);
 for k = 1:2:numel(varargin)
+    if ~isfield(opt, varargin{k})
+        error('run_test_matrix:option', 'Unknown option "%s".', varargin{k});
+    end
     opt.(varargin{k}) = varargin{k + 1};
 end
 
@@ -24,7 +27,14 @@ end
 P = default_params();
 S = scenarios();
 if ~isempty(opt.only)
-    S = S(ismember({S.name}, opt.only));
+    % A misspelt name would otherwise select nothing, and an empty run passes
+    only = cellstr(opt.only);
+    unknown = setdiff(only, {S.name});
+    if ~isempty(unknown)
+        error('run_test_matrix:unknown', 'Unknown scenario(s): %s. Available: %s', ...
+            strjoin(unknown(:).', ', '), strjoin({S.name}, ', '));
+    end
+    S = S(ismember({S.name}, only));
 end
 
 results = struct('name', {}, 'description', {}, 'pass', {}, 'checks', {}, ...
