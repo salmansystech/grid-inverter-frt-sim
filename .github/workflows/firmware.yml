@@ -1,0 +1,78 @@
+name: firmware
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: C unit tests + closed-loop bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: bench/requirements.txt
+
+      - name: Install bench dependencies
+        run: pip install -r bench/requirements.txt
+
+      - name: Build controller (gcc, warnings as errors)
+        run: |
+          cmake -S firmware -B firmware/build -DINV_CTRL_WERROR=ON
+          cmake --build firmware/build
+
+      - name: C unit tests
+        run: ctest --test-dir firmware/build --output-on-failure
+
+      - name: Bench tests (pytest)
+        run: python -m pytest bench -v
+
+      - name: Test matrix against the C controller
+        run: python -m bench --compare-precision --plots
+
+      - name: Upload report and plots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-results
+          path: results/bench/
+
+  cortex-m4f:
+    name: Cortex-M4F target build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Arm GNU toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Cross-compile (warnings as errors)
+        run: |
+          cmake -S firmware -B firmware/build-m4f -DCMAKE_TOOLCHAIN_FILE="$PWD/firmware/cmake/arm-none-eabi.cmake" -DINV_CTRL_WERROR=ON
+          cmake --build firmware/build-m4f
+
+      - name: Check the control step uses the FPU only (no soft-float double calls)
+        run: |
+          arm-none-eabi-objdump -d --disassemble=inv_ctrl_step firmware/build-m4f/inv_ctrl_cortex_m4f.elf > step.lst
+          if grep -E "__aeabi_d|__aeabi_f2d" step.lst; then
+            echo "inv_ctrl_step calls double-precision soft-float routines"; exit 1
+          fi
+          echo "inv_ctrl_step: $(grep -cE '^\s+[0-9a-f]+:' step.lst) instructions, no double-precision calls"
+
+      - name: Footprint report
+        run: |
+          {
+            echo "### Cortex-M4F image footprint"
+            echo '```'
+            arm-none-eabi-size firmware/build-m4f/inv_ctrl_cortex_m4f.elf
+            echo '```'
+            echo "text = flash, data + bss = RAM (includes newlib-nano startup and libm)."
+          } >> "$GITHUB_STEP_SUMMARY"
