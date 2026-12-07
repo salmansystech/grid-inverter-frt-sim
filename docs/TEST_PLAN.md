@@ -84,4 +84,14 @@ Available stimuli (`make_scenario`): `SCR`, `P_set`, `P_ramp`, `Q_set`/`t_Q`, `u
 
 ## Software-in-the-loop
 
+### Hand-written C controller (runs in CI)
+
+`python -m bench` runs the same 11 scenarios, with the same metrics and limits, against the C controller in `firmware/`. The plant, scenarios and metrics are Python ports of the MATLAB files (`bench/`), and the controller is the compiled C library, called through ctypes once per 100 µs control period. With `--compare-precision`, each scenario also runs with the double-precision build. It fails if grid current, DC voltage or i_q differ from the float build by more than 0.01 pu at any sample. The measured maximum is about 3e-5 pu.
+
+The bench test suite (`python -m pytest bench`) adds a negative test: with the current-loop gain cut to 1/20, `sym_dip_50` must fail. This proves the bench can detect a broken controller.
+
+The C unit tests (`firmware/tests/test_inv_ctrl.c`) check single blocks open-loop: PLL lock and frequency tracking, FRT entry/exit hysteresis, the reactive current curve and its limit, the total current limit, and finite outputs on a collapsed DC link or a dead grid.
+
+### Generated C code (MATLAB Coder)
+
 `scripts/run_sil.m` generates C code from `ctrl_step` and runs four scenarios (`steady_state`, `sym_dip_20`, `asym_1ph_20`, `weak_scr3_dip50`) twice: once with the MATLAB controller and once with the compiled one. It passes if grid current, DC voltage and i_q agree within 1e-6 pu at every sample. This shows the code that would run on the target is the code that was tested.

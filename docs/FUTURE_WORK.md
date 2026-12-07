@@ -49,12 +49,13 @@ The current version is a validated grid-following inverter with fault ride-throu
 ## Long term
 
 ### 9. Processor-in-the-loop (PIL)
-- **What:** run the generated C library on an STM32 (for example a Nucleo-G474, which has a high-resolution timer for PWM). The plant runs in MATLAB and exchanges samples with the board each period over serial or USB.
-- **Why:** it measures real execution time and memory on the target and proves the code works with fixed hardware resources.
-- **Done when:** PIL results match SIL, and the worst-case execution time is under 50% of the 100 µs period.
+- **What:** run the C controller from `firmware/` on an STM32 (for example a Nucleo-G474, which has a Cortex-M4F and a high-resolution timer for PWM). The Python bench keeps the plant and exchanges samples with the board each period over UART or USB, in place of the ctypes call.
+- **Already done:** the controller is cross-compiled for Cortex-M4F in CI (6.4 KB flash, 0.6 KB RAM, no double-precision software maths in the control step). What's missing is the board support (vector table, clocks, ADC/PWM drivers) and a serial link in the bench.
+- **Why:** it measures real execution time on the target (DWT cycle counter) and proves the code works with fixed hardware resources.
+- **Done when:** the board passes the same 11 scenarios as the host bench, and the worst-case execution time is under 50% of the 100 µs period.
 
 ### 10. Fixed-point implementation
-- **What:** convert `ctrl_step` with Fixed-Point Designer and measure the error compared with floating point.
+- **What:** a Q15/Q31 variant of `firmware/src/inv_ctrl.c` (or `ctrl_step` converted with Fixed-Point Designer), checked against the float build with the same bench comparison used for float vs double.
 - **Why:** many control cards (FPGAs, low-cost DSPs) have no FPU.
 - **Done when:** the fixed-point controller passes the test matrix.
 

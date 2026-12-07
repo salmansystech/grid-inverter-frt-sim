@@ -9,6 +9,9 @@ How to set up, run, change and extend the project. For *why* it's built this way
 | MATLAB R2020a or newer | Everything (uses `exportgraphics` and `sgtitle`) |
 | MATLAB Coder | Only for `run_sil` (C code generation and SIL) |
 | A C compiler (`mex -setup`) | Only for `run_sil`. MinGW-w64 is free on Windows. |
+| CMake 3.16+ and a C99 compiler (GCC, Clang, MinGW-w64) | The C controller in `firmware/` and its unit tests |
+| Python 3.10+ with `bench/requirements.txt` | The Python test bench (no MATLAB needed) |
+| Arm GNU toolchain (`arm-none-eabi-gcc`) | Optional: the Cortex-M4F cross build |
 
 No other toolbox is needed. The plant is discretised with `expm`, which is in base MATLAB, so the project also runs on **MATLAB Online** and in the free GitHub Actions MATLAB runner.
 
@@ -26,6 +29,19 @@ addpath scripts          % entry points; they add src/ and tests/ themselves
 | `run_test_matrix` | All scenarios, PNGs, `results/report.md`; errors on any failure | ~1–2 min |
 | `run_test_matrix('only', {'q_step'}, 'plots', false)` | A subset, without plots | seconds |
 | `run_sil` | Generate MEX and C library, check generated code matches the model | ~1 min |
+
+C controller and Python bench, from the repository root:
+
+| Command | What it does | Time |
+|---|---|---|
+| `cmake -S firmware -B firmware/build -DINV_CTRL_WERROR=ON` then `cmake --build firmware/build` | Float and double libraries, unit tests, shared libraries for the bench | ~10 s |
+| `ctest --test-dir firmware/build --output-on-failure` | C unit tests, both precisions | <1 s |
+| `python -m bench` | All 11 scenarios against the C controller, `results/bench/report.md`; exit code 1 on any failure | ~30 s |
+| `python -m bench --only sym_dip_20 --plots` | A subset, with PNGs | seconds |
+| `python -m bench --compare-precision` | Also runs the double build and checks the float/double deviation | ~1 min |
+| `python -m pytest bench` | Bench test suite (scenarios, precision, negative test) | ~40 s |
+
+On Windows with MinGW, add `-G "MinGW Makefiles"` to the first `cmake` call. In PowerShell, quote `-D` arguments that contain a dot (`"-DCMAKE_TOOLCHAIN_FILE=..."`). The cross build is described in [firmware/README.md](../firmware/README.md).
 
 To work with the raw signals:
 
@@ -62,6 +78,8 @@ Rules that keep the structure intact:
 4. **Gains are derived, not typed.** Write a gain as a formula of plant values (for example `kp_i = alpha_c*L1`), so changing the hardware retunes the loop.
 5. **Units:** SI inside the plant. In the controller, currents are converted to pu at the reference and limiter stage, and the conversion is commented.
 6. **Style:** match the existing files: a one-line H1 comment, `%%` sections, aligned assignments for parameter blocks.
+7. **Keep the MATLAB and C/Python copies in step.** A change to `ctrl_step.m` or `default_params.m` needs the same change in `firmware/src/inv_ctrl.c`. A change to `tests/scenarios.m` or `evaluate_scenario.m` needs the same change in `bench/scenarios.py` or `bench/evaluate.py`. The C file follows the MATLAB statement order so the two can be diffed by eye.
+8. **C controller rules:** no heap, no static or global state, no loops or blocking calls in `inv_ctrl_step`; write literals as `R(0.5)` and maths as `R_SQRT`/`R_SIN`/`R_COS` so the float build stays in single precision. If you add a struct field, update the ctypes mirror in `bench/controller.py`; the size check fails loudly if you forget.
 
 ## 4. Common tasks
 
@@ -119,6 +137,11 @@ For loop-stability questions, temporarily set `P.ctrl.<gain>` in the workspace a
 To see the plots from CI, open the run on GitHub and download **test-matrix-results**.
 
 `run_sil` isn't part of CI, because MATLAB Coder isn't available there without a licence.
+
+`.github/workflows/firmware.yml` tests the C controller without MATLAB, in two jobs:
+
+1. **host:** builds with GCC and `-Werror`, runs the C unit tests, the bench test suite and `python -m bench --compare-precision --plots`, and uploads `results/bench/` as **bench-results**;
+2. **cortex-m4f:** cross-compiles with `arm-none-eabi-gcc`, fails if the disassembly of `inv_ctrl_step` calls any double-precision soft-float routine, and writes the image size to the job summary.
 
 ## 7. Git workflow
 

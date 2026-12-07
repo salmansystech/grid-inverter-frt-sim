@@ -31,7 +31,7 @@ flowchart LR
     Plant -- "log" --> EV --> RP
 ```
 
-The same split appears on an RTDS rig: the RTDS solves the grid and power stage in real time, and the real controller is connected through analogue/digital I/O. Here `run_simulation` plays the role of the real-time simulator, and `ctrl_step` (or its generated C code) is the controller.
+The same split appears on an RTDS rig: the RTDS solves the grid and power stage in real time, and the real controller is connected through analogue/digital I/O. Here `run_simulation` (or the Python bench) plays the role of the real-time simulator, and `ctrl_step` or its C port in `firmware/` is the controller.
 
 ## Physical system
 
@@ -75,6 +75,13 @@ The same split appears on an RTDS rig: the RTDS solves the grid and power stage 
 | Entry points | `scripts/run_test_matrix.m` | Runs everything (used by CI) |
 | | `scripts/run_demo.m` | Runs one scenario interactively |
 | | `scripts/run_sil.m` | Code generation and SIL equivalence check |
+| Firmware (C) | `firmware/include/inv_ctrl.h`, `firmware/src/inv_ctrl.c` | Hand-written C99 port of `ctrl_init` / `ctrl_step`, float32 by default |
+| | `firmware/tests/test_inv_ctrl.c` | Open-loop unit tests, run by CTest |
+| | `firmware/target/cortex_m4f_main.c` | Cortex-M4F image: the step called from a control ISR (build and size check) |
+| Bench (Python) | `bench/plant.py`, `bench/simulate.py` | Port of the plant and the multi-rate loop |
+| | `bench/scenarios.py`, `bench/evaluate.py` | Port of the test matrix, metrics and checks |
+| | `bench/controller.py` | ctypes binding to the compiled C library, with a struct-layout check |
+| | `bench/__main__.py`, `bench/tests/` | `python -m bench` runner and report; pytest suite |
 
 ## Timing and execution model
 
@@ -159,8 +166,10 @@ Design rules applied to `ctrl_step`:
 | Stage | What runs | Status |
 |---|---|---|
 | MIL (model-in-the-loop) | `ctrl_step.m` against the plant model | Implemented |
-| SIL (software-in-the-loop) | Generated C (as MEX) against the same plant, compared sample by sample | Implemented, needs MATLAB Coder |
-| PIL (processor-in-the-loop) | Generated C on an MCU (e.g. STM32), plant in MATLAB | Roadmap, needs hardware |
+| SIL (software-in-the-loop), hand-written C | `firmware/` C library against the Python port of the plant, all 11 scenarios, float and double builds compared | Implemented, runs in CI |
+| SIL (software-in-the-loop), generated C | MATLAB Coder MEX against the same plant, compared sample by sample | Implemented, needs MATLAB Coder |
+| Target build | `firmware/` cross-compiled for Cortex-M4F, footprint and disassembly checks | Implemented, runs in CI |
+| PIL (processor-in-the-loop) | The C controller on an MCU (e.g. STM32G4), plant in the bench | Roadmap, needs hardware |
 | HIL (hardware-in-the-loop) | Plant on a real-time simulator (RTDS, OPAL-RT, Typhoon), controller on hardware | Mapping described above |
 
 ## Key design decisions
@@ -172,4 +181,7 @@ Design rules applied to `ctrl_step`:
 | Controller in a MATLAB function, not Simulink blocks | Plain text that diffs and reviews well, runs in CI, and can be code-generated directly. The same function can be dropped into a Simulink *MATLAB Function* block unchanged. |
 | Converter-side current control with passive damping | Robust to a wide range of grid impedances (SCR 3 to 20) without retuning |
 | Thevenin grid with SCR parameter | Allows a single parameter to sweep from a stiff to a weak grid |
-| Criteria in data, not in code | Adding a scenario or tightening a limit is a one-line change in `tests/scenarios.m` |
+| Criteria in data, not in code | Adding a scenario or tightening a limit is a one-line change in `tests/scenarios.m` (and `bench/scenarios.py`) |
+| Hand-written C next to the MATLAB model | Shows the controller as firmware a reviewer can read, with control over precision, memory and ISR constraints, and lets CI test it without a MATLAB Coder licence |
+| Python bench calls the C library through ctypes | The test drives the exact object code of the controller; struct sizes are checked at load time, so a header change can't silently misalign the binding |
+| float32 by default, double build as reference | Matches a single-precision FPU (Cortex-M4F); running both builds through the scenarios measures the cost of single precision instead of assuming it |
