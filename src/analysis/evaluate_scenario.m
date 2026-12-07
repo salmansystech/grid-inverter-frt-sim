@@ -72,6 +72,11 @@ nc  = size(sc.criteria, 1);
 res = struct('metric', cell(nc, 1), 'op', [], 'limit', [], 'value', [], 'pass', []);
 for k = 1:nc
     [name, op, lim] = sc.criteria{k, :};
+    if ~isfield(m, name)
+        error('evaluate_scenario:metric', ...
+            'Scenario "%s" checks unknown metric "%s". Known metrics: %s', ...
+            sc.name, name, strjoin(fieldnames(m).', ', '));
+    end
     v = m.(name);
     switch op
         case '<='
